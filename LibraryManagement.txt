@@ -1,0 +1,323 @@
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+
+abstract class LibraryMember {
+    private int memberId;
+    private String memberName;
+
+    public LibraryMember(int memberId, String memberName) {
+        this.memberId = memberId;
+        this.memberName = memberName;
+    }
+
+    public int getMemberId() {
+        return memberId;
+    }
+
+    public void setMemberId(int memberId) {
+        this.memberId = memberId;
+    }
+
+    public String getMemberName() {
+        return memberName;
+    }
+
+    public void setMemberName(String memberName) {
+        this.memberName = memberName;
+    }
+
+    public abstract String getMemberType();
+
+    public abstract int calculateBorrowLimit();
+
+    public void displayMemberInfo() {
+        System.out.printf("Member ID: %d | Name: %s | Type: %s | Borrow Limit: %d%n",
+                memberId, memberName, getMemberType(), calculateBorrowLimit());
+    }
+}
+
+class StudentMember extends LibraryMember {
+    public StudentMember(int memberId, String memberName) {
+        super(memberId, memberName);
+    }
+
+    @Override
+    public String getMemberType() {
+        return "STUDENT";
+    }
+
+    @Override
+    public int calculateBorrowLimit() {
+        return 3;
+    }
+}
+
+class FacultyMember extends LibraryMember {
+    public FacultyMember(int memberId, String memberName) {
+        super(memberId, memberName);
+    }
+
+    @Override
+    public String getMemberType() {
+        return "FACULTY";
+    }
+
+    @Override
+    public int calculateBorrowLimit() {
+        return 10;
+    }
+}
+
+class Book {
+    private int bookId;
+    private String bookName;
+    private String author;
+    private int availableCopies;
+
+    public Book(int bookId, String bookName, String author, int availableCopies) {
+        this.bookId = bookId;
+        this.bookName = bookName;
+        this.author = author;
+        this.availableCopies = availableCopies;
+    }
+
+    public int getBookId() {
+        return bookId;
+    }
+
+    public void setBookId(int bookId) {
+        this.bookId = bookId;
+    }
+
+    public String getBookName() {
+        return bookName;
+    }
+
+    public void setBookName(String bookName) {
+        this.bookName = bookName;
+    }
+
+    public String getAuthor() {
+        return author;
+    }
+
+    public void setAuthor(String author) {
+        this.author = author;
+    }
+
+    public int getAvailableCopies() {
+        return availableCopies;
+    }
+
+    public void setAvailableCopies(int availableCopies) {
+        this.availableCopies = availableCopies;
+    }
+
+    @Override
+    public String toString() {
+        return String.format("Book ID: %d | Title: %s | Author: %s | Available Copies: %d",
+                bookId, bookName, author, availableCopies);
+    }
+}
+
+class DBConnection {
+    private static final String URL = "jdbc:mysql://localhost:3306/library_db";
+    private static final String USER = "root";
+    private static final String PASSWORD = "your_password";
+
+    public static Connection getConnection() throws SQLException {
+        return DriverManager.getConnection(URL, USER, PASSWORD);
+    }
+}
+
+class LibraryDAO {
+
+    public void insertBook(Book book) {
+        String sql = "INSERT INTO books (bookId, bookName, author, availableCopies) VALUES (?, ?, ?, ?)";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+
+            pstmt.setInt(1, book.getBookId());
+            pstmt.setString(2, book.getBookName());
+            pstmt.setString(3, book.getAuthor());
+            pstmt.setInt(4, book.getAvailableCopies());
+            pstmt.executeUpdate();
+            System.out.println("Book inserted: " + book.getBookName());
+        } catch (SQLException e) {
+            System.err.println("Error inserting book: " + e.getMessage());
+        }
+    }
+
+    public void displayBooks() {
+        String sql = "SELECT bookId, bookName, author, availableCopies FROM books";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql);
+             ResultSet rs = pstmt.executeQuery()) {
+
+            System.out.println("\n--- All Books ---");
+            while (rs.next()) {
+                Book book = new Book(
+                        rs.getInt("bookId"),
+                        rs.getString("bookName"),
+                        rs.getString("author"),
+                        rs.getInt("availableCopies")
+                );
+                System.out.println(book);
+            }
+        } catch (SQLException e) {
+            System.err.println("Error displaying books: " + e.getMessage());
+        }
+    }
+
+    public Book searchBookById(int bookId) {
+        String sql = "SELECT bookId, bookName, author, availableCopies FROM books WHERE bookId = ?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+
+            pstmt.setInt(1, bookId);
+            try (ResultSet rs = pstmt.executeQuery()) {
+                if (rs.next()) {
+                    return new Book(
+                            rs.getInt("bookId"),
+                            rs.getString("bookName"),
+                            rs.getString("author"),
+                            rs.getInt("availableCopies")
+                    );
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("Error searching book: " + e.getMessage());
+        }
+        return null;
+    }
+
+    public void issueBook(int bookId) {
+        Book book = searchBookById(bookId);
+        if (book == null) {
+            System.out.println("Book not found with ID: " + bookId);
+            return;
+        }
+        if (book.getAvailableCopies() <= 0) {
+            System.out.println("No copies available for book ID: " + bookId);
+            return;
+        }
+        updateAvailableCopies(bookId, book.getAvailableCopies() - 1);
+        System.out.println("Book issued. ID: " + bookId);
+    }
+
+    public void returnBook(int bookId) {
+        Book book = searchBookById(bookId);
+        if (book == null) {
+            System.out.println("Book not found with ID: " + bookId);
+            return;
+        }
+        updateAvailableCopies(bookId, book.getAvailableCopies() + 1);
+        System.out.println("Book returned. ID: " + bookId);
+    }
+
+    private void updateAvailableCopies(int bookId, int newCopies) {
+        String sql = "UPDATE books SET availableCopies = ? WHERE bookId = ?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+
+            pstmt.setInt(1, newCopies);
+            pstmt.setInt(2, bookId);
+            pstmt.executeUpdate();
+        } catch (SQLException e) {
+            System.err.println("Error updating copies: " + e.getMessage());
+        }
+    }
+
+    public void displayAvailableBooks() {
+        String sql = "SELECT bookId, bookName, author, availableCopies FROM books WHERE availableCopies > 0";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql);
+             ResultSet rs = pstmt.executeQuery()) {
+
+            System.out.println("\n--- Available Books ---");
+            while (rs.next()) {
+                Book book = new Book(
+                        rs.getInt("bookId"),
+                        rs.getString("bookName"),
+                        rs.getString("author"),
+                        rs.getInt("availableCopies")
+                );
+                System.out.println(book);
+            }
+        } catch (SQLException e) {
+            System.err.println("Error displaying available books: " + e.getMessage());
+        }
+    }
+
+    public void registerMember(LibraryMember member) {
+        String sql = "INSERT INTO members (memberId, memberName, memberType) VALUES (?, ?, ?)";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+
+            pstmt.setInt(1, member.getMemberId());
+            pstmt.setString(2, member.getMemberName());
+            pstmt.setString(3, member.getMemberType());
+            pstmt.executeUpdate();
+            System.out.println("Member registered: " + member.getMemberName());
+        } catch (SQLException e) {
+            System.err.println("Error registering member: " + e.getMessage());
+        }
+    }
+
+    public List<LibraryMember> getAllMembers() {
+        List<LibraryMember> members = new ArrayList<>();
+        String sql = "SELECT memberId, memberName, memberType FROM members";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql);
+             ResultSet rs = pstmt.executeQuery()) {
+
+            while (rs.next()) {
+                int id = rs.getInt("memberId");
+                String name = rs.getString("memberName");
+                String type = rs.getString("memberType");
+
+                LibraryMember member = "FACULTY".equalsIgnoreCase(type)
+                        ? new FacultyMember(id, name)
+                        : new StudentMember(id, name);
+                members.add(member);
+            }
+        } catch (SQLException e) {
+            System.err.println("Error retrieving members: " + e.getMessage());
+        }
+        return members;
+    }
+}
+
+public class Main {
+    public static void main(String[] args) {
+        LibraryDAO dao = new LibraryDAO();
+
+        dao.registerMember(new StudentMember(1, "Kiran Rao"));
+        dao.registerMember(new FacultyMember(2, "Dr. Meera Krishnan"));
+
+        dao.insertBook(new Book(101, "Clean Code", "Robert C. Martin", 4));
+        dao.insertBook(new Book(102, "Effective Java", "Joshua Bloch", 2));
+
+        dao.displayBooks();
+
+        System.out.println("\n--- Search Book ID 101 ---");
+        Book found = dao.searchBookById(101);
+        System.out.println(found != null ? found : "Not found");
+
+        System.out.println("\n--- Issue & Return Operations ---");
+        dao.issueBook(101);
+        dao.returnBook(102);
+
+        dao.displayAvailableBooks();
+
+        System.out.println("\n--- Registered Members ---");
+        for (LibraryMember m : dao.getAllMembers()) {
+            m.displayMemberInfo();
+        }
+    }
+}
