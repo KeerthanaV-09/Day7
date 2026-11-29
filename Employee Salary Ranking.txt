@@ -1,0 +1,134 @@
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.Collections;
+import java.util.Map;
+import java.util.TreeMap;
+
+public class EmployeeSalaryRankingApp {
+
+    private static final String DB_URL = "jdbc:mysql://localhost:3306/company_salary_db";
+    private static final String DB_USER = "root";
+    private static final String DB_PASSWORD = "your_password";
+
+    public static Connection getConnection() throws SQLException {
+        return DriverManager.getConnection(DB_URL, DB_USER, DB_PASSWORD);
+    }
+
+    public static TreeMap<Integer, Double> fetchEmployeeSalaries(Connection conn) throws SQLException {
+        TreeMap<Integer, Double> salaryMap = new TreeMap<>();
+        String sql = "SELECT employee_id, salary FROM employees";
+
+        try (PreparedStatement pstmt = conn.prepareStatement(sql);
+             ResultSet rs = pstmt.executeQuery()) {
+
+            while (rs.next()) {
+                int id = rs.getInt("employee_id");
+                double salary = rs.getDouble("salary");
+                salaryMap.put(id, salary);
+            }
+        }
+        return salaryMap;
+    }
+
+    public static void displaySalariesAscending(TreeMap<Integer, Double> salaryMap) {
+        System.out.println("\n--- Salaries in Ascending Employee ID Order ---");
+        if (salaryMap.isEmpty()) {
+            System.out.println("No salary records found.");
+            return;
+        }
+        for (Map.Entry<Integer, Double> entry : salaryMap.entrySet()) {
+            System.out.printf("Employee ID: %d | Salary: ₹%.2f%n", entry.getKey(), entry.getValue());
+        }
+    }
+
+    public static Double searchSalaryById(TreeMap<Integer, Double> salaryMap, int employeeId) {
+        return salaryMap.get(employeeId);
+    }
+
+    public static void displayHighestAndLowestSalary(TreeMap<Integer, Double> salaryMap) {
+        System.out.println("\n--- Highest and Lowest Salary ---");
+        if (salaryMap.isEmpty()) {
+            System.out.println("No salary records available.");
+            return;
+        }
+        double highest = Collections.max(salaryMap.values());
+        double lowest = Collections.min(salaryMap.values());
+        System.out.printf("Highest Salary: ₹%.2f%n", highest);
+        System.out.printf("Lowest Salary: ₹%.2f%n", lowest);
+    }
+
+    public static void displayAverageSalary(TreeMap<Integer, Double> salaryMap) {
+        System.out.println("\n--- Average Salary ---");
+        if (salaryMap.isEmpty()) {
+            System.out.println("No salary records available.");
+            return;
+        }
+        double sum = 0.0;
+        for (double salary : salaryMap.values()) {
+            sum += salary;
+        }
+        double average = sum / salaryMap.size();
+        System.out.printf("Average Salary: ₹%.2f%n", average);
+    }
+
+    public static void displayAboveThreshold(TreeMap<Integer, Double> salaryMap, double threshold) {
+        System.out.printf("%n--- Employees Earning Above ₹%.2f ---%n", threshold);
+        boolean found = false;
+        for (Map.Entry<Integer, Double> entry : salaryMap.entrySet()) {
+            if (entry.getValue() > threshold) {
+                System.out.printf("Employee ID: %d | Salary: ₹%.2f%n", entry.getKey(), entry.getValue());
+                found = true;
+            }
+        }
+        if (!found) {
+            System.out.printf("No employees earning above ₹%.2f.%n", threshold);
+        }
+    }
+
+    public static boolean updateSalary(Connection conn, TreeMap<Integer, Double> salaryMap,
+                                       int employeeId, double newSalary) throws SQLException {
+        String sql = "UPDATE employees SET salary = ? WHERE employee_id = ?";
+        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setDouble(1, newSalary);
+            pstmt.setInt(2, employeeId);
+
+            int rowsAffected = pstmt.executeUpdate();
+            if (rowsAffected > 0) {
+                salaryMap.put(employeeId, newSalary);
+                System.out.printf("%nUpdated salary for Employee ID %d to ₹%.2f%n", employeeId, newSalary);
+                return true;
+            }
+        }
+        System.out.println("\nFailed to update salary: Employee ID " + employeeId + " not found in DB.");
+        return false;
+    }
+
+    public static void main(String[] args) {
+        try (Connection conn = getConnection()) {
+            TreeMap<Integer, Double> salaryMap = fetchEmployeeSalaries(conn);
+
+            displaySalariesAscending(salaryMap);
+
+            int searchId = 101;
+            Double foundSalary = searchSalaryById(salaryMap, searchId);
+            System.out.println("\nSalary for Employee ID " + searchId + ": " +
+                (foundSalary != null ? String.format("₹%.2f", foundSalary) : "Not found"));
+
+            displayHighestAndLowestSalary(salaryMap);
+
+            displayAverageSalary(salaryMap);
+
+            displayAboveThreshold(salaryMap, 50000.0);
+
+            updateSalary(conn, salaryMap, 101, 68000.0);
+
+            displaySalariesAscending(salaryMap);
+
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+    }
+}
