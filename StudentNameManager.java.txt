@@ -1,0 +1,112 @@
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.LinkedHashSet;
+
+public class StudentNameManager {
+
+    private static final String DB_URL = "jdbc:mysql://localhost:3306/college_names_db";
+    private static final String DB_USER = "root";
+    private static final String DB_PASSWORD = "your_password";
+
+    public static Connection getConnection() throws SQLException {
+        return DriverManager.getConnection(DB_URL, DB_USER, DB_PASSWORD);
+    }
+
+    public static void insertStudentRecord(Connection conn, LinkedHashSet<String> studentNames,
+                                           int studentId, String studentName, String department) throws SQLException {
+        String sql = "INSERT INTO students (student_id, student_name, department) VALUES (?, ?, ?)";
+        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setInt(1, studentId);
+            pstmt.setString(2, studentName);
+            pstmt.setString(3, department);
+
+            int rows = pstmt.executeUpdate();
+            if (rows > 0 && studentName != null) {
+                studentNames.add(studentName);
+                System.out.println("Inserted student record and added name: " + studentName);
+            }
+        }
+    }
+
+    public static LinkedHashSet<String> fetchStudentNames(Connection conn) throws SQLException {
+        LinkedHashSet<String> studentNames = new LinkedHashSet<>();
+        String sql = "SELECT student_id, student_name, department FROM students";
+
+        try (PreparedStatement pstmt = conn.prepareStatement(sql);
+             ResultSet rs = pstmt.executeQuery()) {
+
+            while (rs.next()) {
+                String name = rs.getString("student_name");
+                if (name != null) {
+                    studentNames.add(name);
+                }
+            }
+        }
+        return studentNames;
+    }
+
+    public static void displayAllStudentNames(LinkedHashSet<String> studentNames) {
+        System.out.println("\n--- Unique Student Names (Insertion Order) ---");
+        if (studentNames.isEmpty()) {
+            System.out.println("No student names found.");
+            return;
+        }
+        for (String name : studentNames) {
+            System.out.println("- " + name);
+        }
+    }
+
+    public static boolean searchStudentName(LinkedHashSet<String> studentNames, String name) {
+        return studentNames.contains(name);
+    }
+
+    public static boolean addStudentName(LinkedHashSet<String> studentNames, String name) {
+        boolean added = studentNames.add(name);
+        if (added) {
+            System.out.println("\nAdded student name: " + name);
+        } else {
+            System.out.println("\nDuplicate student name ignored: " + name);
+        }
+        return added;
+    }
+
+    public static boolean removeStudentName(LinkedHashSet<String> studentNames, String name) {
+        boolean removed = studentNames.remove(name);
+        if (removed) {
+            System.out.println("\nRemoved student name: " + name);
+        } else {
+            System.out.println("\nStudent name not found to remove: " + name);
+        }
+        return removed;
+    }
+
+    public static void displayUniqueCount(LinkedHashSet<String> studentNames) {
+        System.out.println("\nTotal number of unique student names: " + studentNames.size());
+    }
+
+    public static void main(String[] args) {
+        try (Connection conn = getConnection()) {
+            LinkedHashSet<String> studentNames = fetchStudentNames(conn);
+
+            displayAllStudentNames(studentNames);
+
+            String targetName = "Aarav";
+            System.out.println("\nDoes '" + targetName + "' exist? " +
+                searchStudentName(studentNames, targetName));
+
+            addStudentName(studentNames, "Ananya");
+            addStudentName(studentNames, targetName);
+
+            removeStudentName(studentNames, "Rohan");
+
+            displayAllStudentNames(studentNames);
+            displayUniqueCount(studentNames);
+
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+    }
+}
