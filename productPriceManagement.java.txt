@@ -1,0 +1,117 @@
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.HashMap;
+
+public class ProductPriceManager {
+
+    private static final String DB_URL = "jdbc:mysql://localhost:3306/shopping_db";
+    private static final String DB_USER = "root";
+    private static final String DB_PASSWORD = "your_password";
+
+    public static Connection getConnection() throws SQLException {
+        return DriverManager.getConnection(DB_URL, DB_USER, DB_PASSWORD);
+    }
+
+    public static void fetchProducts(Connection conn, ArrayList<Product> productList,
+                                     HashMap<Integer, Double> priceMap) throws SQLException {
+        String sql = "SELECT product_id, product_name, price, stock_quantity FROM products";
+
+        try (PreparedStatement pstmt = conn.prepareStatement(sql);
+             ResultSet rs = pstmt.executeQuery()) {
+
+            while (rs.next()) {
+                int id = rs.getInt("product_id");
+                String name = rs.getString("product_name");
+                double price = rs.getDouble("price");
+                int stock = rs.getInt("stock_quantity");
+
+                Product product = new Product(id, name, price, stock);
+                productList.add(product);
+                priceMap.put(id, price);
+            }
+        }
+    }
+
+    public static void displayAllProducts(ArrayList<Product> productList) {
+        System.out.println("\n--- All Products ---");
+        if (productList.isEmpty()) {
+            System.out.println("No products available.");
+            return;
+        }
+        for (Product product : productList) {
+            System.out.println(product);
+        }
+    }
+
+    public static Double searchPriceById(HashMap<Integer, Double> priceMap, int productId) {
+        return priceMap.get(productId);
+    }
+
+    public static void displayExpensiveProducts(ArrayList<Product> productList, double minPrice) {
+        System.out.println("\n--- Products Costing More Than ₹" + minPrice + " ---");
+        boolean found = false;
+        for (Product product : productList) {
+            if (product.getPrice() > minPrice) {
+                System.out.println(product);
+                found = true;
+            }
+        }
+        if (!found) {
+            System.out.println("No products found above ₹" + minPrice + ".");
+        }
+    }
+
+    public static boolean updateProductPrice(Connection conn, ArrayList<Product> productList,
+                                             HashMap<Integer, Double> priceMap, int productId,
+                                             double newPrice) throws SQLException {
+        String sql = "UPDATE products SET price = ? WHERE product_id = ?";
+        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setDouble(1, newPrice);
+            pstmt.setInt(2, productId);
+
+            int rowsAffected = pstmt.executeUpdate();
+            if (rowsAffected > 0) {
+                for (Product product : productList) {
+                    if (product.getProductId() == productId) {
+                        product.setPrice(newPrice);
+                        break;
+                    }
+                }
+                priceMap.put(productId, newPrice);
+                System.out.println("\nUpdated price for Product ID " + productId + " to ₹" + newPrice);
+                return true;
+            }
+        }
+        System.out.println("\nFailed to update price: Product ID " + productId + " not found in DB.");
+        return false;
+    }
+
+    public static void main(String[] args) {
+        ArrayList<Product> productList = new ArrayList<>();
+        HashMap<Integer, Double> priceMap = new HashMap<>();
+
+        try (Connection conn = getConnection()) {
+            fetchProducts(conn, productList, priceMap);
+
+            displayAllProducts(productList);
+
+            int searchId = 401;
+            Double price = searchPriceById(priceMap, searchId);
+            System.out.println("\nPrice for Product ID " + searchId + ": " +
+                (price != null ? "₹" + price : "Not found"));
+
+            displayExpensiveProducts(productList, 5000.0);
+
+            updateProductPrice(conn, productList, priceMap, 401, 6499.0);
+
+            displayAllProducts(productList);
+
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+    }
+}
