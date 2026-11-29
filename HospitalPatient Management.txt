@@ -1,0 +1,264 @@
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+
+class Person {
+    private String name;
+    private int age;
+
+    public Person() {
+    }
+
+    public Person(String name, int age) {
+        this.name = name;
+        this.age = age;
+    }
+
+    public String getName() {
+        return name;
+    }
+
+    public void setName(String name) {
+        this.name = name;
+    }
+
+    public int getAge() {
+        return age;
+    }
+
+    public void setAge(int age) {
+        this.age = age;
+    }
+
+    public void displayDetails() {
+        System.out.printf("Name: %s | Age: %d%n", name, age);
+    }
+}
+
+class Patient extends Person {
+    private int patientId;
+    private String disease;
+    private String doctorName;
+    private double consultationFee;
+
+    public Patient() {
+    }
+
+    public Patient(int patientId, String patientName, int age, String disease, String doctorName, double consultationFee) {
+        super(patientName, age);
+        this.patientId = patientId;
+        this.disease = disease;
+        this.doctorName = doctorName;
+        this.consultationFee = consultationFee;
+    }
+
+    public int getPatientId() {
+        return patientId;
+    }
+
+    public void setPatientId(int patientId) {
+        this.patientId = patientId;
+    }
+
+    public String getPatientName() {
+        return getName();
+    }
+
+    public void setPatientName(String patientName) {
+        setName(patientName);
+    }
+
+    public String getDisease() {
+        return disease;
+    }
+
+    public void setDisease(String disease) {
+        this.disease = disease;
+    }
+
+    public String getDoctorName() {
+        return doctorName;
+    }
+
+    public void setDoctorName(String doctorName) {
+        this.doctorName = doctorName;
+    }
+
+    public double getConsultationFee() {
+        return consultationFee;
+    }
+
+    public void setConsultationFee(double consultationFee) {
+        this.consultationFee = consultationFee;
+    }
+
+    @Override
+    public void displayDetails() {
+        System.out.printf("Patient ID: %d | Name: %s | Age: %d | Disease: %s | Doctor: %s | Fee: %.2f%n",
+                patientId, getName(), getAge(), disease, doctorName, consultationFee);
+    }
+}
+
+class Doctor extends Person {
+    private int doctorId;
+    private String specialization;
+    private double consultationFee;
+
+    public Doctor() {
+    }
+
+    public Doctor(int doctorId, String name, int age, String specialization, double consultationFee) {
+        super(name, age);
+        this.doctorId = doctorId;
+        this.specialization = specialization;
+        this.consultationFee = consultationFee;
+    }
+
+    public int getDoctorId() {
+        return doctorId;
+    }
+
+    public void setDoctorId(int doctorId) {
+        this.doctorId = doctorId;
+    }
+
+    public String getSpecialization() {
+        return specialization;
+    }
+
+    public void setSpecialization(String specialization) {
+        this.specialization = specialization;
+    }
+
+    public double getConsultationFee() {
+        return consultationFee;
+    }
+
+    public void setConsultationFee(double consultationFee) {
+        this.consultationFee = consultationFee;
+    }
+
+    @Override
+    public void displayDetails() {
+        System.out.printf("Doctor ID: %d | Name: %s | Age: %d | Specialization: %s | Fee: %.2f%n",
+                doctorId, getName(), getAge(), specialization, consultationFee);
+    }
+}
+
+class DBConnection {
+    private static final String URL = "jdbc:mysql://localhost:3306/hospital_db";
+    private static final String USER = "root";
+    private static final String PASSWORD = "your_password";
+
+    public static Connection getConnection() throws SQLException {
+        return DriverManager.getConnection(URL, USER, PASSWORD);
+    }
+}
+
+class PatientDAO {
+
+    public void registerPatient(Patient patient) {
+        String sql = "INSERT INTO patients (patientId, patientName, age, disease, doctorName, consultationFee) VALUES (?, ?, ?, ?, ?, ?)";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+
+            pstmt.setInt(1, patient.getPatientId());
+            pstmt.setString(2, patient.getPatientName());
+            pstmt.setInt(3, patient.getAge());
+            pstmt.setString(4, patient.getDisease());
+            pstmt.setString(5, patient.getDoctorName());
+            pstmt.setDouble(6, patient.getConsultationFee());
+            pstmt.executeUpdate();
+            System.out.println("Patient registered: " + patient.getPatientName());
+        } catch (SQLException e) {
+            System.err.println("Error registering patient: " + e.getMessage());
+        }
+    }
+
+    public List<Patient> getAllPatients() {
+        List<Patient> patients = new ArrayList<>();
+        String sql = "SELECT patientId, patientName, age, disease, doctorName, consultationFee FROM patients";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql);
+             ResultSet rs = pstmt.executeQuery()) {
+
+            while (rs.next()) {
+                patients.add(new Patient(
+                        rs.getInt("patientId"),
+                        rs.getString("patientName"),
+                        rs.getInt("age"),
+                        rs.getString("disease"),
+                        rs.getString("doctorName"),
+                        rs.getDouble("consultationFee")
+                ));
+            }
+        } catch (SQLException e) {
+            System.err.println("Error retrieving patients: " + e.getMessage());
+        }
+        return patients;
+    }
+
+    public void displayAllPatients() {
+        System.out.println("\n--- All Patients ---");
+        for (Patient p : getAllPatients()) {
+            p.displayDetails();
+        }
+    }
+
+    public void updatePatient(Patient patient) {
+        String sql = "UPDATE patients SET patientName = ?, age = ?, disease = ?, doctorName = ?, consultationFee = ? WHERE patientId = ?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+
+            pstmt.setString(1, patient.getPatientName());
+            pstmt.setInt(2, patient.getAge());
+            pstmt.setString(3, patient.getDisease());
+            pstmt.setString(4, patient.getDoctorName());
+            pstmt.setDouble(5, patient.getConsultationFee());
+            pstmt.setInt(6, patient.getPatientId());
+            pstmt.executeUpdate();
+            System.out.println("Patient updated: " + patient.getPatientId());
+        } catch (SQLException e) {
+            System.err.println("Error updating patient: " + e.getMessage());
+        }
+    }
+
+    public void deletePatient(int patientId) {
+        String sql = "DELETE FROM patients WHERE patientId = ?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+
+            pstmt.setInt(1, patientId);
+            pstmt.executeUpdate();
+            System.out.println("Patient deleted: " + patientId);
+        } catch (SQLException e) {
+            System.err.println("Error deleting patient: " + e.getMessage());
+        }
+    }
+}
+
+public class Main {
+    public static void main(String[] args) {
+        Doctor doc1 = new Doctor(10, "Dr. Arjun Menon", 45, "Cardiology", 800.0);
+        doc1.displayDetails();
+
+        PatientDAO dao = new PatientDAO();
+        Patient p1 = new Patient(1, "Vikramaditya Rao", 34, "Hypertension", "Dr. Arjun Menon", 800.0);
+        Patient p2 = new Patient(2, "Sneha Reddy", 27, "Migraine", "Dr. Arjun Menon", 800.0);
+
+        dao.registerPatient(p1);
+        dao.registerPatient(p2);
+
+        dao.displayAllPatients();
+
+        dao.updatePatient(new Patient(2, "Sneha Reddy", 28, "Migraine", "Dr. Arjun Menon", 900.0));
+        dao.displayAllPatients();
+
+        dao.deletePatient(1);
+        dao.displayAllPatients();
+    }
+}
