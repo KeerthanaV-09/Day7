@@ -1,0 +1,140 @@
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.HashMap;
+import java.util.Map;
+
+public class EmployeeDepartmentApp {
+
+    private static final String DB_URL = "jdbc:mysql://localhost:3306/company_db";
+    private static final String DB_USER = "root";
+    private static final String DB_PASSWORD = "your_password";
+
+    public static Connection getConnection() throws SQLException {
+        return DriverManager.getConnection(DB_URL, DB_USER, DB_PASSWORD);
+    }
+
+    public static void insertEmployee(Connection conn, HashMap<Integer, Employee> employeeMap, Employee emp)
+            throws SQLException {
+        String sql = "INSERT INTO employees (employee_id, employee_name, department, salary) VALUES (?, ?, ?, ?)";
+        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setInt(1, emp.getEmployeeId());
+            pstmt.setString(2, emp.getEmployeeName());
+            pstmt.setString(3, emp.getDepartment());
+            pstmt.setDouble(4, emp.getSalary());
+
+            int rows = pstmt.executeUpdate();
+            if (rows > 0) {
+                employeeMap.put(emp.getEmployeeId(), emp);
+                System.out.println("Inserted employee: " + emp);
+            }
+        }
+    }
+
+    public static HashMap<Integer, Employee> fetchAllEmployees(Connection conn) throws SQLException {
+        HashMap<Integer, Employee> employeeMap = new HashMap<>();
+        String sql = "SELECT employee_id, employee_name, department, salary FROM employees";
+
+        try (PreparedStatement pstmt = conn.prepareStatement(sql);
+             ResultSet rs = pstmt.executeQuery()) {
+
+            while (rs.next()) {
+                int id = rs.getInt("employee_id");
+                Employee emp = new Employee(
+                    id,
+                    rs.getString("employee_name"),
+                    rs.getString("department"),
+                    rs.getDouble("salary")
+                );
+                employeeMap.put(id, emp);
+            }
+        }
+        return employeeMap;
+    }
+
+    public static void displayAllEmployees(HashMap<Integer, Employee> employeeMap) {
+        System.out.println("\n--- All Employees ---");
+        if (employeeMap.isEmpty()) {
+            System.out.println("No employees found.");
+            return;
+        }
+        for (Map.Entry<Integer, Employee> entry : employeeMap.entrySet()) {
+            System.out.println("Key [" + entry.getKey() + "] -> " + entry.getValue());
+        }
+    }
+
+    public static Employee searchById(HashMap<Integer, Employee> employeeMap, int employeeId) {
+        return employeeMap.get(employeeId);
+    }
+
+    public static boolean checkEmployeeIdExists(HashMap<Integer, Employee> employeeMap, int employeeId) {
+        return employeeMap.containsKey(employeeId);
+    }
+
+    public static boolean updateSalary(Connection conn, HashMap<Integer, Employee> employeeMap, int employeeId, double newSalary)
+            throws SQLException {
+        String sql = "UPDATE employees SET salary = ? WHERE employee_id = ?";
+        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setDouble(1, newSalary);
+            pstmt.setInt(2, employeeId);
+
+            int rowsAffected = pstmt.executeUpdate();
+            if (rowsAffected > 0) {
+                Employee emp = employeeMap.get(employeeId);
+                if (emp != null) {
+                    emp.setSalary(newSalary);
+                    employeeMap.put(employeeId, emp);
+                }
+                System.out.println("\nUpdated salary for Employee ID " + employeeId + " to " + newSalary);
+                return true;
+            }
+        }
+        System.out.println("\nFailed to update salary: Employee ID " + employeeId + " not found in DB.");
+        return false;
+    }
+
+    public static Employee removeEmployee(HashMap<Integer, Employee> employeeMap, int employeeId) {
+        Employee removed = employeeMap.remove(employeeId);
+        if (removed != null) {
+            System.out.println("\nRemoved Employee ID " + employeeId + " from HashMap: " + removed);
+        } else {
+            System.out.println("\nEmployee ID " + employeeId + " not found in HashMap.");
+        }
+        return removed;
+    }
+
+    public static void displayByDepartment(HashMap<Integer, Employee> employeeMap, String department) {
+        System.out.println("\n--- Employees in Department: " + department + " ---");
+        boolean found = false;
+        for (Map.Entry<Integer, Employee> entry : employeeMap.entrySet()) {
+            Employee emp = entry.getValue();
+            if (emp.getDepartment().equalsIgnoreCase(department)) {
+                System.out.println(emp);
+                found = true;
+            }
+        }
+        if (!found) {
+            System.out.println("No employees found in " + department + ".");
+        }
+    }
+
+    public static void main(String[] args) {
+        try (Connection conn = getConnection()) {
+            HashMap<Integer, Employee> employeeMap = fetchAllEmployees(conn);
+
+            displayAllEmployees(employeeMap);
+
+            int searchId = 201;
+            System.out.println("\nContains key " + searchId + "? " + checkEmployeeIdExists(employeeMap, searchId));
+            Employee found = searchById(employeeMap, searchId);
+            System.out.println("Search result for ID " + searchId + ": " + (found != null ? found : "Not found"));
+
+            updateSalary(conn, employeeMap, 201, 75000.0);
+
+            displayByDepartment(employeeMap, "Engineering");
+
+            removeEmployee(employeeMap, 202);
+
+            displayAllEmployees(employeeMap);
