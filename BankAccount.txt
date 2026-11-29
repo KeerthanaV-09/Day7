@@ -1,0 +1,222 @@
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+
+class BankAccount {
+    private int accountId;
+    private String customerName;
+    private double balance;
+
+    public BankAccount(int accountId, String customerName, double balance) {
+        this.accountId = accountId;
+        this.customerName = customerName;
+        this.balance = balance;
+    }
+
+    public int getAccountId() {
+        return accountId;
+    }
+
+    public void setAccountId(int accountId) {
+        this.accountId = accountId;
+    }
+
+    public String getCustomerName() {
+        return customerName;
+    }
+
+    public void setCustomerName(String customerName) {
+        this.customerName = customerName;
+    }
+
+    public double getBalance() {
+        return balance;
+    }
+
+    public void setBalance(double balance) {
+        this.balance = balance;
+    }
+
+    public String getAccountType() {
+        return "GENERAL";
+    }
+
+    public double calculateInterest() {
+        return 0.0;
+    }
+
+    public void displayInfo() {
+        System.out.printf("Account ID: %d | Name: %s | Type: %s | Balance: %.2f | Interest: %.2f%n",
+                accountId, customerName, getAccountType(), balance, calculateInterest());
+    }
+}
+
+class SavingsAccount extends BankAccount {
+    private static final double INTEREST_RATE = 0.04; // 4%
+
+    public SavingsAccount(int accountId, String customerName, double balance) {
+        super(accountId, customerName, balance);
+    }
+
+    @Override
+    public String getAccountType() {
+        return "SAVINGS";
+    }
+
+    @Override
+    public double calculateInterest() {
+        return getBalance() * INTEREST_RATE;
+    }
+}
+
+class CurrentAccount extends BankAccount {
+    private static final double INTEREST_RATE = 0.01; // 1%
+
+    public CurrentAccount(int accountId, String customerName, double balance) {
+        super(accountId, customerName, balance);
+    }
+
+    @Override
+    public String getAccountType() {
+        return "CURRENT";
+    }
+
+    @Override
+    public double calculateInterest() {
+        return getBalance() * INTEREST_RATE;
+    }
+}
+
+class DBConnection {
+    private static final String URL = "jdbc:mysql://localhost:3306/bank_db";
+    private static final String USER = "root";
+    private static final String PASSWORD = "your_password";
+
+    public static Connection getConnection() throws SQLException {
+        return DriverManager.getConnection(URL, USER, PASSWORD);
+    }
+}
+
+class BankAccountDAO {
+
+    // 8. Insert account details into MySQL
+    public void insertAccount(BankAccount account) {
+        String sql = "INSERT INTO bank_accounts (accountId, customerName, accountType, balance) VALUES (?, ?, ?, ?)";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+
+            pstmt.setInt(1, account.getAccountId());
+            pstmt.setString(2, account.getCustomerName());
+            pstmt.setString(3, account.getAccountType());
+            pstmt.setDouble(4, account.getBalance());
+
+            pstmt.executeUpdate();
+            System.out.println("Account inserted: " + account.getAccountId());
+        } catch (SQLException e) {
+            System.err.println("Insert error: " + e.getMessage());
+        }
+    }
+
+    // 9 & 12. Retrieve account details using account ID and display info
+    public BankAccount getAccountById(int accountId) {
+        String sql = "SELECT accountId, customerName, accountType, balance FROM bank_accounts WHERE accountId = ?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+
+            pstmt.setInt(1, accountId);
+            try (ResultSet rs = pstmt.executeQuery()) {
+                if (rs.next()) {
+                    String name = rs.getString("customerName");
+                    String type = rs.getString("accountType");
+                    double balance = rs.getDouble("balance");
+
+                    BankAccount acc = "SAVINGS".equalsIgnoreCase(type)
+                            ? new SavingsAccount(accountId, name, balance)
+                            : new CurrentAccount(accountId, name, balance);
+
+                    acc.displayInfo();
+                    return acc;
+                } else {
+                    System.out.println("Account not found for ID: " + accountId);
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("Fetch error: " + e.getMessage());
+        }
+        return null;
+    }
+
+    // Helper to update balance in MySQL
+    private void updateBalanceInDb(int accountId, double newBalance) {
+        String sql = "UPDATE bank_accounts SET balance = ? WHERE accountId = ?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+
+            pstmt.setDouble(1, newBalance);
+            pstmt.setInt(2, accountId);
+            pstmt.executeUpdate();
+        } catch (SQLException e) {
+            System.err.println("Balance update error: " + e.getMessage());
+        }
+    }
+
+    // 10 & 11. Deposit and update database balance
+    public void deposit(int accountId, double amount) {
+        if (amount <= 0) {
+            System.out.println("Deposit amount must be positive.");
+            return;
+        }
+        BankAccount acc = getAccountById(accountId);
+        if (acc != null) {
+            double updatedBalance = acc.getBalance() + amount;
+            acc.setBalance(updatedBalance);
+            updateBalanceInDb(accountId, updatedBalance);
+            System.out.printf("Deposited %.2f to Account %d. New Balance: %.2f%n", amount, accountId, updatedBalance);
+        }
+    }
+
+    // 10 & 11. Withdraw and update database balance
+    public void withdraw(int accountId, double amount) {
+        if (amount <= 0) {
+            System.out.println("Withdrawal amount must be positive.");
+            return;
+        }
+        BankAccount acc = getAccountById(accountId);
+        if (acc != null) {
+            if (acc.getBalance() < amount) {
+                System.out.println("Insufficient balance in Account " + accountId);
+                return;
+            }
+            double updatedBalance = acc.getBalance() - amount;
+            acc.setBalance(updatedBalance);
+            updateBalanceInDb(accountId, updatedBalance);
+            System.out.printf("Withdrew %.2f from Account %d. New Balance: %.2f%n", amount, accountId, updatedBalance);
+        }
+    }
+}
+
+public class Main {
+    public static void main(String[] args) {
+        BankAccountDAO dao = new BankAccountDAO();
+
+        BankAccount acc1 = new SavingsAccount(201, "Rohan Verma", 15000.0);
+        BankAccount acc2 = new CurrentAccount(202, "Ananya Iyer", 30000.0);
+
+        dao.insertAccount(acc1);
+        dao.insertAccount(acc2);
+
+        System.out.println("\n--- Initial Account Details ---");
+        dao.getAccountById(201);
+        dao.getAccountById(202);
+
+        System.out.println("\n--- Transactions ---");
+        dao.deposit(201, 2500.0);
+        dao.withdraw(202, 5000.0);
+
+        System.out.println("\n--- Updated Account Details ---");
+        dao.getAccountById(201);
+        dao.getAccountById(202);
+    }
+}
