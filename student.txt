@@ -1,0 +1,158 @@
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
+
+class StudentResult {
+    private int resultId;
+    private int studentId;
+    private String studentName;
+    private String subject;
+    private int marks;
+    private String result;
+
+    public StudentResult() {
+    }
+
+    public StudentResult(int resultId, int studentId, String studentName, String subject, int marks, String result) {
+        this.resultId = resultId;
+        this.studentId = studentId;
+        this.studentName = studentName;
+        this.subject = subject;
+        this.marks = marks;
+        this.result = result;
+    }
+
+    public int getResultId() {
+        return resultId;
+    }
+
+    public void setResultId(int resultId) {
+        this.resultId = resultId;
+    }
+
+    public int getStudentId() {
+        return studentId;
+    }
+
+    public void setStudentId(int studentId) {
+        this.studentId = studentId;
+    }
+
+    public String getStudentName() {
+        return studentName;
+    }
+
+    public void setStudentName(String studentName) {
+        this.studentName = studentName;
+    }
+
+    public String getSubject() {
+        return subject;
+    }
+
+    public void setSubject(String subject) {
+        this.subject = subject;
+    }
+
+    public int getMarks() {
+        return marks;
+    }
+
+    public void setMarks(int marks) {
+        this.marks = marks;
+    }
+
+    public String getResult() {
+        return result;
+    }
+
+    public void setResult(String result) {
+        this.result = result;
+    }
+
+    @Override
+    public String toString() {
+        return String.format("Result ID: %d | Student ID: %d | Name: %s | Subject: %s | Marks: %d | Result: %s",
+                resultId, studentId, studentName, subject, marks, result);
+    }
+}
+
+interface ResultOperations {
+    void insertMarks(StudentResult studentResult);
+    List<StudentResult> retrieveMarksByStudentId(int studentId);
+    void updateMarks(int resultId, int newMarks, String newResult);
+    void displayTopScorers(int minMarks);
+}
+
+class DBConnection {
+    private static final String URL = "jdbc:mysql://localhost:3306/exam_db";
+    private static final String USER = "root";
+    private static final String PASSWORD = "your_password";
+
+    public static Connection getConnection() throws SQLException {
+        return DriverManager.getConnection(URL, USER, PASSWORD);
+    }
+}
+
+class ResultDAO implements ResultOperations {
+
+    @Override
+    public void insertMarks(StudentResult studentResult) {
+        String sql = "INSERT INTO exam_results (resultId, studentId, studentName, subject, marks, result) VALUES (?, ?, ?, ?, ?, ?)";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+
+            pstmt.setInt(1, studentResult.getResultId());
+            pstmt.setInt(2, studentResult.getStudentId());
+            pstmt.setString(3, studentResult.getStudentName());
+            pstmt.setString(4, studentResult.getSubject());
+            pstmt.setInt(5, studentResult.getMarks());
+            pstmt.setString(6, studentResult.getResult());
+            pstmt.executeUpdate();
+            System.out.println("Inserted result ID: " + studentResult.getResultId());
+        } catch (SQLException e) {
+            System.err.println("Error inserting marks: " + e.getMessage());
+        }
+    }
+
+    @Override
+    public List<StudentResult> retrieveMarksByStudentId(int studentId) {
+        List<StudentResult> results = new ArrayList<>();
+        String sql = "SELECT resultId, studentId, studentName, subject, marks, result FROM exam_results WHERE studentId = ?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+
+            pstmt.setInt(1, studentId);
+            try (ResultSet rs = pstmt.executeQuery()) {
+                while (rs.next()) {
+                    results.add(new StudentResult(
+                            rs.getInt("resultId"),
+                            rs.getInt("studentId"),
+                            rs.getString("studentName"),
+                            rs.getString("subject"),
+                            rs.getInt("marks"),
+                            rs.getString("result")
+                    ));
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("Error retrieving marks: " + e.getMessage());
+        }
+        return results;
+    }
+
+    @Override
+    public void updateMarks(int resultId, int newMarks, String newResult) {
+        String sql = "UPDATE exam_results SET marks = ?, result = ? WHERE resultId = ?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+
+            pstmt.setInt(1, newMarks);
+            pstmt.setString(2, newResult);
+            pstmt.setInt(3, resultId);
+            int rows = pstmt.executeUpdate();
+            if (rows > 0) {
