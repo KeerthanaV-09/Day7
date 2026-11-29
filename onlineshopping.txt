@@ -1,0 +1,253 @@
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+
+class Customer {
+    private int customerId;
+    private String customerName;
+    private String email;
+
+    public Customer() {
+    }
+
+    public Customer(int customerId, String customerName, String email) {
+        this.customerId = customerId;
+        this.customerName = customerName;
+        this.email = email;
+    }
+
+    public int getCustomerId() {
+        return customerId;
+    }
+
+    public void setCustomerId(int customerId) {
+        this.customerId = customerId;
+    }
+
+    public String getCustomerName() {
+        return customerName;
+    }
+
+    public void setCustomerName(String customerName) {
+        this.customerName = customerName;
+    }
+
+    public String getEmail() {
+        return email;
+    }
+
+    public void setEmail(String email) {
+        this.email = email;
+    }
+}
+
+class Product {
+    private int productId;
+    private String productName;
+    private double price;
+
+    public Product() {
+    }
+
+    public Product(int productId, String productName, double price) {
+        this.productId = productId;
+        this.productName = productName;
+        this.price = price;
+    }
+
+    public int getProductId() {
+        return productId;
+    }
+
+    public void setProductId(int productId) {
+        this.productId = productId;
+    }
+
+    public String getProductName() {
+        return productName;
+    }
+
+    public void setProductName(String productName) {
+        this.productName = productName;
+    }
+
+    public double getPrice() {
+        return price;
+    }
+
+    public void setPrice(double price) {
+        this.price = price;
+    }
+}
+
+class Order {
+    private int orderId;
+    private Customer customer;
+    private Product product;
+    private int quantity;
+    private double totalAmount;
+
+    public Order() {
+    }
+
+    public Order(int orderId, Customer customer, Product product, int quantity) {
+        this.orderId = orderId;
+        this.customer = customer;
+        this.product = product;
+        this.quantity = quantity;
+        this.totalAmount = product.getPrice() * quantity;
+    }
+
+    public int getOrderId() {
+        return orderId;
+    }
+
+    public void setOrderId(int orderId) {
+        this.orderId = orderId;
+    }
+
+    public Customer getCustomer() {
+        return customer;
+    }
+
+    public void setCustomer(Customer customer) {
+        this.customer = customer;
+    }
+
+    public Product getProduct() {
+        return product;
+    }
+
+    public void setProduct(Product product) {
+        this.product = product;
+    }
+
+    public int getQuantity() {
+        return quantity;
+    }
+
+    public void setQuantity(int quantity) {
+        this.quantity = quantity;
+        if (this.product != null) {
+            this.totalAmount = this.product.getPrice() * quantity;
+        }
+    }
+
+    public double getTotalAmount() {
+        return totalAmount;
+    }
+
+    public void setTotalAmount(double totalAmount) {
+        this.totalAmount = totalAmount;
+    }
+}
+
+class DBConnection {
+    private static final String URL = "jdbc:mysql://localhost:3306/shopping_db";
+    private static final String USER = "root";
+    private static final String PASSWORD = "your_password";
+
+    public static Connection getConnection() throws SQLException {
+        return DriverManager.getConnection(URL, USER, PASSWORD);
+    }
+}
+
+class OrderDAO {
+
+    public void insertCustomer(Customer customer) {
+        String sql = "INSERT INTO customers (customerId, customerName, email) VALUES (?, ?, ?)";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+
+            pstmt.setInt(1, customer.getCustomerId());
+            pstmt.setString(2, customer.getCustomerName());
+            pstmt.setString(3, customer.getEmail());
+            pstmt.executeUpdate();
+            System.out.println("Customer inserted: " + customer.getCustomerName());
+        } catch (SQLException e) {
+            System.err.println("Error inserting customer: " + e.getMessage());
+        }
+    }
+
+    public void insertProduct(Product product) {
+        String sql = "INSERT INTO products (productId, productName, price) VALUES (?, ?, ?)";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+
+            pstmt.setInt(1, product.getProductId());
+            pstmt.setString(2, product.getProductName());
+            pstmt.setDouble(3, product.getPrice());
+            pstmt.executeUpdate();
+            System.out.println("Product inserted: " + product.getProductName());
+        } catch (SQLException e) {
+            System.err.println("Error inserting product: " + e.getMessage());
+        }
+    }
+
+    public void insertOrder(Order order) {
+        String sql = "INSERT INTO orders (orderId, customerId, productId, quantity, totalAmount) VALUES (?, ?, ?, ?, ?)";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+
+            pstmt.setInt(1, order.getOrderId());
+            pstmt.setInt(2, order.getCustomer().getCustomerId());
+            pstmt.setInt(3, order.getProduct().getProductId());
+            pstmt.setInt(4, order.getQuantity());
+            pstmt.setDouble(5, order.getTotalAmount());
+            pstmt.executeUpdate();
+            System.out.println("Order stored: " + order.getOrderId());
+        } catch (SQLException e) {
+            System.err.println("Error storing order: " + e.getMessage());
+        }
+    }
+
+    public void displayOrdersWithDetails() {
+        String sql = "SELECT c.customerName, p.productName, o.quantity, o.totalAmount " +
+                     "FROM orders o " +
+                     "JOIN customers c ON o.customerId = c.customerId " +
+                     "JOIN products p ON o.productId = p.productId";
+
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql);
+             ResultSet rs = pstmt.executeQuery()) {
+
+            System.out.println("\n--- Order Details ---");
+            while (rs.next()) {
+                String customerName = rs.getString("customerName");
+                String productName = rs.getString("productName");
+                int quantity = rs.getInt("quantity");
+                double totalAmount = rs.getDouble("totalAmount");
+
+                System.out.printf("Customer: %s | Product: %s | Quantity: %d | Total Amount: %.2f%n",
+                        customerName, productName, quantity, totalAmount);
+            }
+        } catch (SQLException e) {
+            System.err.println("Error retrieving order details: " + e.getMessage());
+        }
+    }
+}
+
+public class Main {
+    public static void main(String[] args) {
+        OrderDAO dao = new OrderDAO();
+
+        Customer c1 = new Customer(1, "Ananya Sharma", "ananya@example.com");
+        Customer c2 = new Customer(2, "Karthik Nair", "karthik@example.com");
+        dao.insertCustomer(c1);
+        dao.insertCustomer(c2);
+
+        Product p1 = new Product(101, "Mechanical Keyboard", 2499.0);
+        Product p2 = new Product(102, "Gaming Mouse", 1299.0);
+        dao.insertProduct(p1);
+        dao.insertProduct(p2);
+
+        Order o1 = new Order(5001, c1, p1, 1);
+        Order o2 = new Order(5002, c2, p2, 2);
+        dao.insertOrder(o1);
+        dao.insertOrder(o2);
+
+        dao.displayOrdersWithDetails();
+    }
+}
