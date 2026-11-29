@@ -1,0 +1,113 @@
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.HashSet;
+
+public class ProductCategoryManager {
+
+    private static final String DB_URL = "jdbc:mysql://localhost:3306/ecommerce_db";
+    private static final String DB_USER = "root";
+    private static final String DB_PASSWORD = "your_password";
+
+    public static Connection getConnection() throws SQLException {
+        return DriverManager.getConnection(DB_URL, DB_USER, DB_PASSWORD);
+    }
+
+    public static void insertProduct(Connection conn, HashSet<String> categories, int productId,
+                                     String productName, String category, double price) throws SQLException {
+        String sql = "INSERT INTO products (product_id, product_name, category, price) VALUES (?, ?, ?, ?)";
+        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setInt(1, productId);
+            pstmt.setString(2, productName);
+            pstmt.setString(3, category);
+            pstmt.setDouble(4, price);
+
+            int rows = pstmt.executeUpdate();
+            if (rows > 0 && category != null) {
+                categories.add(category);
+                System.out.println("Inserted product and updated categories with: " + category);
+            }
+        }
+    }
+
+    public static HashSet<String> fetchUniqueCategories(Connection conn) throws SQLException {
+        HashSet<String> categories = new HashSet<>();
+        String sql = "SELECT product_id, product_name, category, price FROM products";
+
+        try (PreparedStatement pstmt = conn.prepareStatement(sql);
+             ResultSet rs = pstmt.executeQuery()) {
+
+            while (rs.next()) {
+                String category = rs.getString("category");
+                if (category != null) {
+                    categories.add(category);
+                }
+            }
+        }
+        return categories;
+    }
+
+    public static void displayUniqueCategories(HashSet<String> categories) {
+        System.out.println("\n--- Unique Product Categories ---");
+        if (categories.isEmpty()) {
+            System.out.println("No categories available.");
+            return;
+        }
+        for (String category : categories) {
+            System.out.println("- " + category);
+        }
+    }
+
+    public static boolean checkCategoryExists(HashSet<String> categories, String category) {
+        return categories.contains(category);
+    }
+
+    public static boolean addCategory(HashSet<String> categories, String category) {
+        boolean added = categories.add(category);
+        if (added) {
+            System.out.println("\nAdded category: " + category);
+        } else {
+            System.out.println("\nCategory already exists: " + category);
+        }
+        return added;
+    }
+
+    public static boolean removeCategory(HashSet<String> categories, String category) {
+        boolean removed = categories.remove(category);
+        if (removed) {
+            System.out.println("\nRemoved category: " + category);
+        } else {
+            System.out.println("\nCategory not found to remove: " + category);
+        }
+        return removed;
+    }
+
+    public static void displayTotalUniqueCategories(HashSet<String> categories) {
+        System.out.println("\nTotal number of unique categories: " + categories.size());
+    }
+
+    public static void main(String[] args) {
+        try (Connection conn = getConnection()) {
+            HashSet<String> uniqueCategories = fetchUniqueCategories(conn);
+
+            displayUniqueCategories(uniqueCategories);
+
+            String searchCategory = "Electronics";
+            System.out.println("\nDoes '" + searchCategory + "' exist? " +
+                checkCategoryExists(uniqueCategories, searchCategory));
+
+            addCategory(uniqueCategories, "Home Appliances");
+            addCategory(uniqueCategories, "Electronics");
+
+            removeCategory(uniqueCategories, "Books");
+
+            displayUniqueCategories(uniqueCategories);
+            displayTotalUniqueCategories(uniqueCategories);
+
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+    }
+}
