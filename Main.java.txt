@@ -1,0 +1,163 @@
+import dao.StudentDAO;
+import model.Student;
+import model.StudentMarks;
+
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.TreeSet;
+
+public class Main {
+
+    public static void displayStudents(ArrayList<Student> students) {
+        System.out.println("\n--- All Students ---");
+        for (Student s : students) {
+            System.out.println(s);
+        }
+    }
+
+    public static void displayDepartments(HashSet<String> departments) {
+        System.out.println("\n--- Unique Departments ---");
+        for (String dept : departments) {
+            System.out.println("- " + dept);
+        }
+    }
+
+    public static void displaySortedMarks(TreeSet<Integer> sortedMarks) {
+        System.out.println("\n--- Unique Marks in Ascending Order ---");
+        for (int mark : sortedMarks) {
+            System.out.print(mark + " ");
+        }
+        System.out.println();
+    }
+
+    public static double calculateAverageMarks(ArrayList<StudentMarks> marksList) {
+        if (marksList.isEmpty()) {
+            return 0.0;
+        }
+        int total = 0;
+        for (StudentMarks m : marksList) {
+            total += m.getMarks();
+        }
+        return (double) total / marksList.size();
+    }
+
+    public static void displayAboveThreshold(ArrayList<StudentMarks> marksList, int threshold) {
+        System.out.println("\n--- Marks Above " + threshold + " ---");
+        for (StudentMarks m : marksList) {
+            if (m.getMarks() > threshold) {
+                System.out.println(m);
+            }
+        }
+    }
+
+    public static boolean updateMarks(StudentDAO dao, ArrayList<StudentMarks> marksList,
+                                      int markId, int newMarks) throws SQLException {
+        boolean updated = dao.updateMarksInDB(markId, newMarks);
+        if (updated) {
+            for (StudentMarks m : marksList) {
+                if (m.getMarkId() == markId) {
+                    m.setMarks(newMarks);
+                    break;
+                }
+            }
+            System.out.println("\nUpdated markId " + markId + " to " + newMarks);
+            return true;
+        }
+        return false;
+    }
+
+    public static boolean deleteStudent(StudentDAO dao, ArrayList<Student> students,
+                                        ArrayList<StudentMarks> marksList,
+                                        HashMap<Integer, String> idNameMap,
+                                        int studentId) throws SQLException {
+        boolean deleted = dao.deleteStudentInDB(studentId);
+        if (deleted) {
+            Iterator<Student> sIter = students.iterator();
+            while (sIter.hasNext()) {
+                if (sIter.next().getStudentId() == studentId) {
+                    sIter.remove();
+                    break;
+                }
+            }
+
+            Iterator<StudentMarks> mIter = marksList.iterator();
+            while (mIter.hasNext()) {
+                if (mIter.next().getStudentId() == studentId) {
+                    mIter.remove();
+                }
+            }
+
+            idNameMap.remove(studentId);
+            System.out.println("\nDeleted student ID " + studentId + " from DB and collections.");
+            return true;
+        }
+        return false;
+    }
+
+    public static void generateAcademicReport(ArrayList<Student> students, ArrayList<StudentMarks> marksList) {
+        System.out.println("\n================ STUDENT ACADEMIC REPORT ================");
+        for (Student s : students) {
+            System.out.println("\n" + s);
+            int sum = 0;
+            int count = 0;
+            for (StudentMarks m : marksList) {
+                if (m.getStudentId() == s.getStudentId()) {
+                    System.out.println("   -> " + m.getSubject() + ": " + m.getMarks());
+                    sum += m.getMarks();
+                    count++;
+                }
+            }
+            if (count > 0) {
+                System.out.printf("   Average for %s: %.2f%n", s.getStudentName(), (double) sum / count);
+            } else {
+                System.out.println("   No marks recorded.");
+            }
+        }
+        System.out.println("=========================================================");
+    }
+
+    public static void main(String[] args) {
+        StudentDAO dao = new StudentDAO();
+
+        try {
+            ArrayList<Student> students = dao.getAllStudents();
+            ArrayList<StudentMarks> marksList = dao.getAllMarks();
+
+            HashSet<String> departments = dao.extractDepartments(students);
+            HashMap<Integer, String> idNameMap = dao.extractIdNameMap(students);
+            TreeSet<Integer> sortedMarks = dao.extractUniqueSortedMarks(marksList);
+
+            displayStudents(students);
+
+            int searchId = 1;
+            System.out.println("\nSearch Student ID " + searchId + ": " +
+                idNameMap.getOrDefault(searchId, "Not found"));
+
+            displayDepartments(departments);
+
+            displaySortedMarks(sortedMarks);
+
+            System.out.printf("%nOverall Average Marks: %.2f%n", calculateAverageMarks(marksList));
+
+            displayAboveThreshold(marksList, 80);
+
+            if (updateMarks(dao, marksList, 1, 88)) {
+                sortedMarks = dao.extractUniqueSortedMarks(marksList);
+                displaySortedMarks(sortedMarks);
+            }
+
+            if (deleteStudent(dao, students, marksList, idNameMap, 2)) {
+                departments = dao.extractDepartments(students);
+                sortedMarks = dao.extractUniqueSortedMarks(marksList);
+            }
+
+            generateAcademicReport(students, marksList);
+
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+    }
+}

@@ -1,0 +1,120 @@
+package dao;
+
+import model.Student;
+import model.StudentMarks;
+import util.DBConnection;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.TreeSet;
+
+public class StudentDAO {
+
+    public ArrayList<Student> getAllStudents() throws SQLException {
+        ArrayList<Student> list = new ArrayList<>();
+        String sql = "SELECT student_id, student_name, department, age FROM students";
+
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql);
+             ResultSet rs = pstmt.executeQuery()) {
+
+            while (rs.next()) {
+                list.add(new Student(
+                    rs.getInt("student_id"),
+                    rs.getString("student_name"),
+                    rs.getString("department"),
+                    rs.getInt("age")
+                ));
+            }
+        }
+        return list;
+    }
+
+    public ArrayList<StudentMarks> getAllMarks() throws SQLException {
+        ArrayList<StudentMarks> list = new ArrayList<>();
+        String sql = "SELECT mark_id, student_id, subject, marks FROM marks";
+
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql);
+             ResultSet rs = pstmt.executeQuery()) {
+
+            while (rs.next()) {
+                list.add(new StudentMarks(
+                    rs.getInt("mark_id"),
+                    rs.getInt("student_id"),
+                    rs.getString("subject"),
+                    rs.getInt("marks")
+                ));
+            }
+        }
+        return list;
+    }
+
+    public boolean updateMarksInDB(int markId, int newMarks) throws SQLException {
+        String sql = "UPDATE marks SET marks = ? WHERE mark_id = ?";
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+
+            pstmt.setInt(1, newMarks);
+            pstmt.setInt(2, markId);
+            return pstmt.executeUpdate() > 0;
+        }
+    }
+
+    public boolean deleteStudentInDB(int studentId) throws SQLException {
+        String deleteMarksSql = "DELETE FROM marks WHERE student_id = ?";
+        String deleteStudentSql = "DELETE FROM students WHERE student_id = ?";
+
+        try (Connection conn = DBConnection.getConnection()) {
+            conn.setAutoCommit(false);
+            try (PreparedStatement psMarks = conn.prepareStatement(deleteMarksSql);
+                 PreparedStatement psStudent = conn.prepareStatement(deleteStudentSql)) {
+
+                psMarks.setInt(1, studentId);
+                psMarks.executeUpdate();
+
+                psStudent.setInt(1, studentId);
+                int rows = psStudent.executeUpdate();
+
+                conn.commit();
+                return rows > 0;
+            } catch (SQLException e) {
+                conn.rollback();
+                throw e;
+            } finally {
+                conn.setAutoCommit(true);
+            }
+        }
+    }
+
+    public HashSet<String> extractDepartments(ArrayList<Student> students) {
+        HashSet<String> departments = new HashSet<>();
+        for (Student s : students) {
+            if (s.getDepartment() != null) {
+                departments.add(s.getDepartment());
+            }
+        }
+        return departments;
+    }
+
+    public HashMap<Integer, String> extractIdNameMap(ArrayList<Student> students) {
+        HashMap<Integer, String> map = new HashMap<>();
+        for (Student s : students) {
+            map.put(s.getStudentId(), s.getStudentName());
+        }
+        return map;
+    }
+
+    public TreeSet<Integer> extractUniqueSortedMarks(ArrayList<StudentMarks> marksList) {
+        TreeSet<Integer> sortedMarks = new TreeSet<>();
+        for (StudentMarks m : marksList) {
+            sortedMarks.add(m.getMarks());
+        }
+        return sortedMarks;
+    }
+}
