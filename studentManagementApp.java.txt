@@ -1,0 +1,168 @@
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Iterator;
+
+public class StudentManagementApp {
+
+    private static final String DB_URL = "jdbc:mysql://localhost:3306/college_db";
+    private static final String DB_USER = "root";
+    private static final String DB_PASSWORD = "your_password";
+
+    public static Connection getConnection() throws SQLException {
+        return DriverManager.getConnection(DB_URL, DB_USER, DB_PASSWORD);
+    }
+
+    public static void addStudent(Connection conn, ArrayList<Student> students, Student s) throws SQLException {
+        String sql = "INSERT INTO students (student_id, student_name, department, age, marks) VALUES (?, ?, ?, ?, ?)";
+        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setInt(1, s.getStudentId());
+            pstmt.setString(2, s.getStudentName());
+            pstmt.setString(3, s.getDepartment());
+            pstmt.setInt(4, s.getAge());
+            pstmt.setDouble(5, s.getMarks());
+
+            int rows = pstmt.executeUpdate();
+            if (rows > 0) {
+                students.add(s);
+                System.out.println("Inserted student: " + s);
+            }
+        }
+    }
+
+    public static ArrayList<Student> fetchAllStudents(Connection conn) throws SQLException {
+        ArrayList<Student> students = new ArrayList<>();
+        String sql = "SELECT student_id, student_name, department, age, marks FROM students";
+
+        try (PreparedStatement pstmt = conn.prepareStatement(sql);
+             ResultSet rs = pstmt.executeQuery()) {
+
+            while (rs.next()) {
+                Student s = new Student(
+                    rs.getInt("student_id"),
+                    rs.getString("student_name"),
+                    rs.getString("department"),
+                    rs.getInt("age"),
+                    rs.getDouble("marks")
+                );
+                students.add(s);
+            }
+        }
+        return students;
+    }
+
+    public static void displayAllStudents(ArrayList<Student> students) {
+        System.out.println("\n--- All Students ---");
+        if (students.isEmpty()) {
+            System.out.println("No students found.");
+            return;
+        }
+        for (Student s : students) {
+            System.out.println(s);
+        }
+    }
+
+    public static Student searchById(ArrayList<Student> students, int studentId) {
+        for (Student s : students) {
+            if (s.getStudentId() == studentId) {
+                return s;
+            }
+        }
+        return null;
+    }
+
+    public static void displayByDepartment(ArrayList<Student> students, String department) {
+        System.out.println("\n--- Students in Department: " + department + " ---");
+        boolean found = false;
+        for (Student s : students) {
+            if (s.getDepartment().equalsIgnoreCase(department)) {
+                System.out.println(s);
+                found = true;
+            }
+        }
+        if (!found) {
+            System.out.println("No students found in " + department + ".");
+        }
+    }
+
+    public static boolean updateMarks(Connection conn, ArrayList<Student> students, int studentId, double newMarks)
+            throws SQLException {
+        String sql = "UPDATE students SET marks = ? WHERE student_id = ?";
+        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setDouble(1, newMarks);
+            pstmt.setInt(2, studentId);
+
+            int rowsAffected = pstmt.executeUpdate();
+            if (rowsAffected > 0) {
+                for (Student s : students) {
+                    if (s.getStudentId() == studentId) {
+                        s.setMarks(newMarks);
+                        break;
+                    }
+                }
+                System.out.println("\nUpdated marks for Student ID " + studentId + " to " + newMarks);
+                return true;
+            }
+        }
+        System.out.println("\nFailed to update marks: Student ID " + studentId + " not found in DB.");
+        return false;
+    }
+
+    public static boolean deleteStudent(Connection conn, ArrayList<Student> students, int studentId)
+            throws SQLException {
+        String sql = "DELETE FROM students WHERE student_id = ?";
+        try (PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setInt(1, studentId);
+
+            int rowsAffected = pstmt.executeUpdate();
+            if (rowsAffected > 0) {
+                Iterator<Student> iterator = students.iterator();
+                while (iterator.hasNext()) {
+                    Student s = iterator.next();
+                    if (s.getStudentId() == studentId) {
+                        iterator.remove();
+                        break;
+                    }
+                }
+                System.out.println("\nDeleted Student ID " + studentId + " from database and ArrayList.");
+                return true;
+            }
+        }
+        System.out.println("\nFailed to delete: Student ID " + studentId + " not found in DB.");
+        return false;
+    }
+
+    public static void displayTotalCount(ArrayList<Student> students) {
+        System.out.println("\nTotal number of students: " + students.size());
+    }
+
+    public static void main(String[] args) {
+        try (Connection conn = getConnection()) {
+            ArrayList<Student> studentList = fetchAllStudents(conn);
+
+            displayAllStudents(studentList);
+
+            displayTotalCount(studentList);
+
+            int searchId = 101;
+            Student found = searchById(studentList, searchId);
+            System.out.println("\nSearch result for ID " + searchId + ": " +
+                (found != null ? found : "Not found"));
+
+            displayByDepartment(studentList, "Computer Science");
+
+            updateMarks(conn, studentList, 101, 92.5);
+
+            deleteStudent(conn, studentList, 102);
+
+            displayAllStudents(studentList);
+            displayTotalCount(studentList);
+
+        } catch (SQLException e) {
+            e.printStackTrace();
+        }
+    }
+}
